@@ -1,394 +1,294 @@
-# Lab 6 – MLOps Web App: Residential Electricity Consumption Prediction
+# MLOps Lab: machine learning web apps
 
-**Project type:** Regression  
-**Dataset:** Electricity Consumption Dataset (Kaggle)  
-**Target variable:** Residential Electricity Consumption  
-**Main application:** Streamlit  
-**Serving API:** FastAPI  
-**Experiment tracking:** MLflow  
-**Selected model:** Gradient Boosting
+A teaching project that takes regression, classification and clustering models from data to deployment. Use the three ready-made projects, or **upload your own dataset**. **MLOps** means the practices that turn a model into a reliable service people can use.
 
-## 1. Project links
+## Two ways to use the app
 
-| Resource | Link |
-| --- | --- |
-| GitHub repository | [gabrielladorrie/L6](https://github.com/gabrielladorrie/L6) |
-| Public Streamlit web application | [labreport6.streamlit.app](https://labreport6.streamlit.app/) |
-| Local FastAPI documentation | [Swagger UI](http://127.0.0.1:8000/docs#/default) |
-| Local MLflow experiment tracking | [MLflow experiment 1](http://127.0.0.1:5000/#/experiments/1/runs?workflowType=machine_learning&searchFilter=&orderByKey=attributes.start_time&orderByAsc=false&startTime=ALL&lifecycleFilter=Active&modelVersionFilter=All+Runs&datasetsFilter=W10%3D&compareRunsMode=TABLE) |
+**1. Use your own data** (general projects). Upload a CSV or Excel file, then follow three steps:
 
-The GitHub repository and Streamlit URL are the two links required for submission. The FastAPI and MLflow links are local addresses and only work on the computer running the corresponding services.
+| Step | What you can do |
+|---|---|
+| 1. Explore data (EDA) | Filter rows, see distributions, compare columns, view correlations, get a list of data problems |
+| 2. Train | Pick the target, features, models and settings. Compare with a baseline. See errors and feature importance. Every run is kept in a history |
+| 3. Predict | Move sliders and see the prediction change, draw "what if" charts, or predict a whole file |
 
-## 2. Dataset and objective
+Sample datasets are included, so you can try it without a file. See [Using your own data](#4-use-your-own-data).
 
-The project aims to predict residential electricity consumption using historical population, climate, economic and geographical data. Regression is appropriate because the target is a continuous numerical variable rather than a class label.
+**2. Ready-made projects**, trained in advance and served through the API:
 
-The cleaned file, `electricity_cleaned.csv`, contains 19,584 observations and 35 columns, covering 48 US states from 1990 to 2023. The observations represent aggregate state-level information and do not contain individual personal records. The dataset exceeds the minimum requirement of 100 rows.
+| Project | Type | Question it answers | Selected model | Test result |
+|---|---|---|---|---|
+| House prices | Regression | How much is a house in this district? | Random Forest | R2 0.80, MAE $32,980 |
+| Breast cancer | Classification | Is this tumour benign or malignant? | Random Forest | Recall 0.93, F1 0.92 |
+| Customer segments | Clustering | Which customers are similar? | K-Means, k = 5 | Silhouette 0.68 |
 
-| Item | Description |
-| --- | --- |
-| Original file | `electricity_consumption_dataset.csv` |
-| Cleaned dataset | `data/electricity_cleaned.csv` |
-| Observations after cleaning | 19,584 |
-| Columns after cleaning | 35 |
-| Missing values after cleaning | 0 |
-| Duplicate rows after cleaning | 0 |
-| Prediction target | Residential Electricity Consumption |
-| Project task | Regression |
+> The breast cancer project is for education only, not for medical use.
 
-## Step 1 — Set up the project and start the web app
+**Documents:** [Project explanations](docs/PROJECTS.md) · [Code guide](docs/CODE_GUIDE.md) · [Student lab sheet](docs/LAB_SHEET.md)
 
-The MLOps Case Studies project was opened in Visual Studio Code, and the Python virtual environment was activated. The dependencies were installed using the project requirements. The local environment used Python 3.11.9.
+## Architecture
 
-Run the following commands from the project directory with the virtual environment activated:
-
-```powershell
-python --version
-python -m pip install -r requirements-dev.txt
-streamlit run Home.py
+```mermaid
+flowchart LR
+  D[(Data)] --> T[Train and evaluate]
+  T --> M[(Saved models)]
+  T --> L[MLflow history]
+  M --> A[FastAPI service]
+  A -->|API_URL is set| W[Streamlit web app]
+  M -->|API_URL is not set| W
+  U[User] --> W
+  G[Push to GitHub] --> C[GitHub Actions: lint, test, build]
+  G --> S[Streamlit Community Cloud]
 ```
 
-The Streamlit application opened at [http://localhost:8501](http://localhost:8501). Regression Studio under **Use your own data** was selected to develop a regression model using the electricity dataset.
+An **API** lets one program ask another for something over the web. Here, the web app asks the API for predictions. If there is no API, the web app loads the saved models itself.
 
-![Local Streamlit application](evidence/01_local_streamlit.webp)
-
-*Figure 1. Streamlit application running locally.*
-
-![Local Python version](evidence/02_local_python.png)
-
-*Figure 2. Python version in the local VS Code terminal.*
-
-**Interpretation:** The successful startup confirms that the local environment was ready to run the web application. The available studios support custom datasets for regression, classification and clustering. The local Python version satisfies the Python 3.11 requirement for the development environment, but it does not establish which version is used on Streamlit Community Cloud.
-
-## Step 2 — Upload, explore and train the regression model
-
-### 2.1 Data preparation and exploratory data analysis
-
-The original CSV contained a row of measurement units above the actual column names, empty rows and columns, a serial-number field and numerical values formatted with thousands separators. The dataset was cleaned by correcting the header, removing blank rows and columns, dropping the serial-number identifier, standardising column names and converting formatted numerical values into appropriate numerical values. The cleaned CSV was uploaded to Regression Studio.
-
-![Cleaned dataset summary](evidence/03_dataset_overview.webp)
-
-*Figure 3. Dataset overview after cleaning and uploading.*
-
-**Interpretation:** The cleaned dataset has 19,584 rows, 35 columns, no missing values and no duplicated rows. This resolves the initial data-quality warnings caused by the incorrect header and blank entries. Unusually high or low observations were not automatically discarded, as differences between states may represent real variation in electricity use, population and climate. Such values should be assessed before excluding them.
-
-Additional descriptive checks on the cleaned CSV show that residential electricity consumption is right-skewed: the mean is approximately 2.205 million and the median is approximately 1.629 million in the recorded dataset units. Population has a positive Pearson correlation of approximately 0.832 with residential electricity consumption, while cooling degree days have a positive correlation of approximately 0.369. These are descriptive associations, not evidence of a causal relationship.
-
-### 2.2 Model configuration
-
-Residential Electricity Consumption was selected as the target. The interactive experiment used ten predictors:
-
-- Population (in thousands)
-- Year
-- Month
-- State
-- Cooling Degree Days
-- GDP Percentage Change
-- Average Temperature Fall
-- Average Temperature Summer
-- Average Temperature Spring
-- Precipitation Anomaly
-
-The test size was kept at 20%, the number of cross-validation folds at five, and maximum tree depth at zero (no limit). This corresponds to 15,667 training observations and 3,917 test observations. The number of trees was changed across three experiments while the other settings were kept constant.
-
-The application compared Linear Regression, Decision Tree, Random Forest and Gradient Boosting against a no-learning baseline.
-
-### 2.3 Three training runs
-
-![First training results](evidence/04_first_training_results.webp)
-
-*Figure 4. Results of the first training run.*
-
-![Experiment history after the second run](evidence/05_two_run_history.webp)
-
-*Figure 5. Comparison of the first two runs using 100 and 160 trees.*
-
-![Third training configuration](evidence/06_third_training_settings.webp)
-
-*Figure 6. Third run with 200 trees, five cross-validation folds and a 20% test split.*
-
-![Experiment history with three runs](evidence/07_experiment_history.webp)
-
-*Figure 7. Experiment history showing all three training runs.*
-
-| Run | Number of trees | Selected model | CV RMSE | Test MAE | Test RMSE | Test R² |
-| --- | ---: | --- | ---: | ---: | ---: | ---: |
-| 1 | 100 | Gradient Boosting | 220,958.76 | 121,727.09 | 204,060.35 | 0.9917 |
-| 2 | 160 | Gradient Boosting | 210,534.35 | 111,044.05 | 190,744.05 | 0.9927 |
-| 3 | 200 | Gradient Boosting | **208,077.07** | **107,405.14** | **186,204.62** | **0.9931** |
-
-**Interpretation:** Gradient Boosting was selected in all three runs. Increasing the number of trees from 100 to 200 reduced CV RMSE by approximately 5.83%, and both test MAE and test RMSE decreased. The test R² increased from 0.9917 to 0.9931, indicating that the third run explained approximately 99.31% of the observed variation in the test target. Among the settings tested, 200 trees provided the best results. A larger number of trees is not necessarily always better because additional trees may increase training time or overfitting.
-
-### 2.4 Final model comparison
-
-![Final model comparison](evidence/08_model_comparison.webp)
-
-*Figure 8. Final regression model comparison, actual-versus-predicted values and feature importance.*
-
-| Model | CV RMSE | Test MAE | Test RMSE | Test R² |
-| --- | ---: | ---: | ---: | ---: |
-| Baseline (no learning) | 2,259,325.06 | 1,547,851.78 | 2,235,310.95 | 0.0000 |
-| Linear Regression | 580,164.43 | 363,453.36 | 557,081.69 | 0.9379 |
-| Decision Tree | 338,776.73 | 164,184.92 | 313,384.50 | 0.9803 |
-| Random Forest | 238,845.43 | 114,782.60 | 210,828.10 | 0.9911 |
-| Gradient Boosting | **208,077.07** | **107,405.14** | **186,204.62** | **0.9931** |
-
-MAE measures the average absolute prediction error, RMSE penalises larger prediction errors, and R² measures the proportion of variation explained by the model. Lower MAE and RMSE and higher R² generally indicate better performance. CV RMSE is used to compare the candidate models.
-
-**Interpretation:** Gradient Boosting achieved the lowest CV RMSE and the best test metrics among the models compared. Its CV RMSE is approximately 90.79% lower than that of the no-learning baseline. The actual-versus-predicted plot shows that predicted and actual values are generally close to one another. The permutation importance plot identifies population as the most influential predictor in this experiment, with cooling degree days, state, month and year also contributing to prediction. Feature importance describes the model's predictive behaviour, not causation. The high R² should be interpreted with caution because repeated state observations across years may make a random train-test split easier than a future-year or unseen-state prediction task.
-
-## Step 3 — Train from the terminal and record experiments using MLflow
-
-Terminal-based regression training was performed in the project folder with the cleaned dataset and the target specified explicitly.
-
-```powershell
-python -m mlops_lab.train_custom regression data/electricity_cleaned.csv --target "Residential Electricity Consumption"
-```
-
-The command selected Gradient Boosting and saved the trained model to:
+## Folder structure
 
 ```text
-models/custom_regression.joblib
+mlops-lab/
+├── Home.py                      menu and home page of the web app
+├── views/
+│   ├── 1_House_Prices.py        ready-made regression project
+│   ├── 2_Breast_Cancer.py       ready-made classification project
+│   ├── 3_Customer_Segments.py   ready-made clustering project
+│   ├── 4_Regression_Studio.py       regression with your own data
+│   ├── 5_Classification_Studio.py   classification with your own data
+│   └── 6_Clustering_Studio.py       clustering with your own data
+├── api/
+│   └── main.py                  API addresses (/health, /predict/...)
+├── mlops_lab/                   code shared by training, API and web app
+│   ├── config.py                paths, random seed, input ranges
+│   ├── data.py                  loads or generates the datasets
+│   ├── train_regression.py      trains the house price model
+│   ├── train_classification.py  trains the breast cancer model
+│   ├── train_clustering.py      trains the customer segment model
+│   ├── train_all.py             runs all three training scripts
+│   ├── tracking.py              saves models and logs to MLflow
+│   ├── schemas.py               input validation rules
+│   ├── predict.py               loads models and predicts
+│   ├── client.py                chooses the API or the local models
+│   ├── profiling.py             reads any table and finds data problems
+│   ├── general.py               trains and predicts on any table
+│   ├── train_custom.py          trains on your own file from the terminal
+│   ├── charts.py                all charts, in one style
+│   ├── eda_ui.py                interactive data explorer
+│   ├── studio_ui.py             the "own data" pages
+│   └── ui.py                    shared parts of the ready-made pages
+├── data/                        datasets (CSV), with extra ones in samples/
+├── models/                      trained models and their metrics
+├── tests/                       automated tests
+├── docker/                      one Dockerfile for the API, one for the web app
+├── docs/                        explanations and student lab sheet
+├── .github/workflows/ci.yml     checks that run on every push
+├── .streamlit/config.toml       web app theme
+├── docker-compose.yml           starts both containers together
+├── requirements.txt             packages to run the apps
+├── requirements-dev.txt         extra packages to train and test
+└── pyproject.toml               settings for pytest and ruff
 ```
 
-The MLflow interface was started with:
+## 1. Set up
+
+You need [Python 3.11](https://www.python.org/downloads/) and [Git](https://git-scm.com/). [Docker Desktop](https://www.docker.com/products/docker-desktop/) is needed only for section 5.
+
+A **virtual environment** is a private folder of packages, so this project cannot break your other projects.
+
+**Windows (PowerShell)**
 
 ```powershell
+cd mlops-lab
+py -3.11 -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements-dev.txt
+```
+
+If activation is blocked, run `Set-ExecutionPolicy -Scope Process Bypass` and activate again.
+
+**macOS / Linux**
+
+```bash
+cd mlops-lab
+python3.11 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+```
+
+The remaining commands are the same on every system unless shown otherwise.
+
+## 2. Train the models
+
+Trained models are already included, so you can skip this step the first time.
+
+```bash
+python -m mlops_lab.train_all
+```
+
+This prints the metrics and updates `models/`. To train only one model, use for example `python -m mlops_lab.train_regression`.
+
+**MLflow** keeps a history of every training run. To compare runs, start it and open http://localhost:5000:
+
+```bash
 mlflow ui --backend-store-uri sqlite:///mlflow.db
 ```
 
-MLflow was accessed through [http://127.0.0.1:5000](http://127.0.0.1:5000).
+## 3. Run locally
 
-![Terminal training results](evidence/09_terminal_training.png)
+**Web app only** (uses the saved models), then open http://localhost:8501:
 
-*Figure 9. Terminal training output showing the selected model, evaluation metrics and saved model path.*
+```bash
+streamlit run Home.py
+```
 
-![MLflow experiment results](evidence/10_mlflow_experiment.webp)
+**API and web app together** need two terminals, both with the virtual environment active.
 
-*Figure 10. MLflow experiment table containing the candidate model runs.*
+Terminal 1. Open http://localhost:8000/docs to try the API in the browser:
 
-| Model | CV RMSE | Test MAE | Test RMSE | Test R² |
-| --- | ---: | ---: | ---: | ---: |
-| Baseline (no learning) | 2,259,325.06 | 1,547,851.78 | 2,235,310.95 | 0.0000 |
-| Linear Regression | 418,544.27 | 276,532.68 | 417,917.05 | 0.9650 |
-| Decision Tree | 347,033.49 | 172,147.72 | 315,977.73 | 0.9800 |
-| Random Forest | 242,707.23 | 119,065.35 | 210,931.86 | 0.9911 |
-| Gradient Boosting | **207,240.28** | **114,972.05** | **193,742.72** | **0.9925** |
-
-**Interpretation:** MLflow recorded five candidate runs, allowing the models to be compared using the same evaluation metrics. Gradient Boosting achieved the lowest CV RMSE and was saved for API serving. The Git executable warning shown during training indicates that Git commit metadata could not be collected locally; it did not prevent model training or model saving.
-
-The terminal/API experiment is distinct from the three interactive experiments in Step 2. The API metadata lists 34 predictors, whereas the interactive experiments used ten. Therefore, their metrics need not be identical, and their predictions should not be treated as coming from an identical model configuration. Terminal training also includes other electricity consumption variables; whether those variables would be available at real-world prediction time should be assessed to avoid potential information leakage.
-
-## Step 4 — Start the API and test valid and invalid requests
-
-The FastAPI service was started using the following command:
-
-```powershell
+```bash
 uvicorn api.main:app --reload
 ```
 
-The Swagger documentation was accessed at [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs#/default). The model metadata endpoint, `GET /custom/regression`, provided the expected input names, types and available categories. The prediction endpoint used for testing was:
-
-```text
-POST /predict/custom/regression
-```
-
-![Swagger documentation](evidence/11_api_swagger.webp)
-
-*Figure 11. FastAPI Swagger documentation and available endpoints.*
-
-### 4.1 Valid request
-
-A request containing numerical values for numerical fields and valid state and climate categories was submitted.
-
-![Valid API request](evidence/12_valid_request.webp)
-
-*Figure 12. Valid request submitted to the custom regression endpoint.*
-
-![Successful prediction response](evidence/13_valid_response.webp)
-
-*Figure 13. API response with HTTP 200 and a numerical prediction.*
-
-The API returned HTTP status **200 OK** and a predicted residential electricity consumption of approximately **1,832,488.82** in the dataset's recorded units.
-
-**Interpretation:** The successful response demonstrates that the API accepted the submitted input, passed it to the saved regression model and returned the predicted value in a structured response. This confirms that the trained model can be served through the custom endpoint.
-
-### 4.2 Invalid request
-
-The numerical field `Population (in thousands)` was changed to a text value to test input validation.
-
-![Invalid request](evidence/14_invalid_request.webp)
-
-*Figure 14. Request containing an invalid data type.*
-
-![Input validation response](evidence/15_invalid_response.webp)
-
-*Figure 15. API response with HTTP 422 and a numerical-field validation error.*
-
-The API returned HTTP status **422 Unprocessable Entity** with the message that the input should be a number.
-
-**Interpretation:** The invalid request was rejected rather than being passed to the model for prediction. This demonstrates that input validation protects the serving process from incompatible data and helps users identify the incorrect field.
-
-### 4.3 API health and logs
-
-![API health check](evidence/16_api_health.webp)
-
-*Figure 16. Successful health endpoint response.*
-
-![API terminal logs](evidence/17_api_logs.png)
-
-*Figure 17. Uvicorn logs showing the successful prediction, invalid request and health check.*
-
-**Interpretation:** The health endpoint returned HTTP 200, indicating that the API was available. The terminal logs also show HTTP 200 for the valid prediction and HTTP 422 for the invalid request. The HTTP 404 response for the root URL is not a prediction failure because the available API routes were accessed through the documentation and prediction endpoint.
-
-## Step 5 — Build and run the application using Docker
-
-The assignment permits the GitHub Actions Docker job as evidence when Docker cannot be installed or run locally. The GitHub Actions workflow was used for this step.
-
-The equivalent local Docker Compose commands specified in the assignment are:
+Terminal 2 on Windows (PowerShell):
 
 ```powershell
-docker compose up --build
-docker compose ps
+$env:API_URL = "http://localhost:8000"
+streamlit run Home.py
 ```
 
-The CI workflow built both images and ran:
+Terminal 2 on macOS / Linux:
 
 ```bash
-docker compose up --detach --wait --wait-timeout 120
+API_URL=http://localhost:8000 streamlit run Home.py
 ```
 
-![Docker containers healthy](evidence/18_docker_health.webp)
+The sidebar shows where the predictions come from.
 
-*Figure 18. GitHub Actions Docker job showing both containers in the Healthy state.*
+### API addresses
 
-| Container | Status |
-| --- | --- |
-| `l6-api-1` | Healthy |
-| `l6-app-1` | Healthy |
+| Method | Address | Purpose |
+|---|---|---|
+| GET | `/health` | Is the service ready? |
+| POST | `/predict/regression` | House price in USD |
+| POST | `/predict/classification` | Benign or malignant, with probability |
+| POST | `/predict/clustering` | Customer segment |
+| GET | `/custom/{task}` | Which inputs does my own model expect? |
+| POST | `/predict/custom/{task}` | Prediction from my own model |
 
-**Interpretation:** Both the API and Streamlit application containers were successfully started and passed their health checks in GitHub Actions. This indicates that both services can run together in the containerised environment. The screenshot is evidence of the CI Docker execution, not Docker running on the local Windows computer.
-
-## Step 6 — Upload the project to GitHub and verify automated tests
-
-The project was uploaded to the GitHub repository using GitHub's web interface because the Git command-line executable was not available locally.
-
-**Repository:** [https://github.com/gabrielladorrie/L6](https://github.com/gabrielladorrie/L6)
-
-![Project uploaded to GitHub](evidence/19_github_repository.webp)
-
-*Figure 19. Project files in the GitHub repository.*
-
-The project was also tested locally using:
+Example request on Windows (PowerShell):
 
 ```powershell
-python -m pytest tests -v
+Invoke-RestMethod -Method Post -Uri http://localhost:8000/predict/clustering -ContentType "application/json" -Body '{"annual_income": 100, "spending_score": 85}'
 ```
 
-All 53 tests listed in the supplied terminal output passed, including API tests, application tests, general data-handling tests and model-training tests. The project also includes a GitHub Actions continuous integration (CI) workflow that installs dependencies, runs Ruff and pytest, and builds and starts Docker containers after the test job succeeds.
+Example request on macOS / Linux:
 
-![Lint check evidence](evidence/20_lint_check.png)
-
-*Figure 20. Local code-style check evidence.*
-
-![Successful GitHub Actions workflow](evidence/21_github_actions.webp)
-
-*Figure 21. Successful GitHub Actions workflow with both the test and Docker jobs passing.*
-
-**Interpretation:** The successful test and Docker jobs demonstrate that the project passed its automated software checks and container health checks. CI helps identify software errors before deployment. The automated tests verify the software behaviour covered by those tests; the custom electricity model's API behaviour was additionally checked using the manual requests in Step 4.
-
-## Step 7 — Deploy the web app to Streamlit Community Cloud
-
-The GitHub repository was connected to Streamlit Community Cloud. The application was deployed and made available through the public URL:
-
-[https://labreport6.streamlit.app/](https://labreport6.streamlit.app/)
-
-The required deployment configuration is:
-
-| Configuration | Required value / evidence |
-| --- | --- |
-| Repository | `gabrielladorrie/L6` |
-| Branch | `main` |
-| Main file | `Home.py` (required; verify in deployment settings) |
-| Python version | Python 3.11 (required; see verification note below) |
-| App URL | `https://labreport6.streamlit.app/` |
-
-![Streamlit Community Cloud settings](evidence/22_cloud_python_settings.webp)
-
-*Figure 22. Streamlit Community Cloud settings showing the public subdomain and Python runtime.*
-
-**Interpretation:** The app was deployed successfully and the public interface was accessible in the supplied evidence. However, the latest cloud settings screenshot shows **Python 3.14**, not the required Python 3.11. The Python 3.11.9 screenshot from VS Code only verifies the local environment. Before final submission, set the Streamlit Cloud deployment to Python 3.11, confirm that the main file is `Home.py`, and capture the corrected cloud configuration. If the deployed app does not allow its Python version to be changed, it may need to be redeployed with Python 3.11 selected. Retest the public application after this change.
-
-## Step 8 — Verify the public web app and obtain a prediction
-
-The deployed app was opened in Streamlit Community Cloud. The cleaned electricity dataset was uploaded in Regression Studio, the target and predictors were selected, and the application was trained using the 200-tree configuration. The prediction page was then used to enter the input values.
-
-![Public web application training](evidence/23_public_training.webp)
-
-*Figure 23. Training in the deployed Streamlit application.*
-
-![Public prediction inputs](evidence/24_public_prediction_inputs.webp)
-
-*Figure 24. Example numerical and categorical input values for the public prediction.*
-
-| Input feature | Example value |
-| --- | --- |
-| Population (in thousands) | 4,370 |
-| Year | 2006 |
-| Month | 6 |
-| State | AL |
-| Cooling Degree Days | 11 |
-| GDP Percentage Change | 2.7 |
-| Average Temperature Fall | 1.125 |
-| Average Temperature Summer | 1.16 |
-| Average Temperature Spring | 1.225 |
-| Precipitation Anomaly | 1.21 |
-
-![Public prediction result](evidence/25_public_prediction.webp)
-
-*Figure 25. Public application displaying the predicted value and a population what-if plot.*
-
-The public application displayed a predicted residential electricity consumption of **1.907 × 10⁶**, approximately **1,907,000** in the recorded dataset units.
-
-**Interpretation:** The public prediction demonstrates that the deployed application could accept input and generate a numerical regression result. The what-if graph indicates how the model's prediction changes as population varies while other inputs are held constant. The general increasing trend suggests that higher population is associated with higher predicted residential electricity consumption, although this does not prove causation. The public application prediction is not expected to match the separate API prediction in Step 4 because the inputs and model configurations differ. The supplied result verifies the deployment shown in the screenshot; the prediction should be repeated after correcting the Cloud Python version.
-
-## 3. Data flow between the web app, API and model
-
-The Streamlit web app provides the user interface for uploading the cleaned electricity dataset, exploring the variables, selecting predictors and a target, training regression models and displaying evaluation metrics. For prediction in the interactive Regression Studio, the user's inputs are processed by the trained model and the estimated residential electricity consumption is displayed in the application. Separately, terminal-based training records experiments in MLflow and saves the selected Gradient Boosting model as a Joblib artifact. FastAPI loads the saved model and receives prediction inputs through its custom regression endpoint. It validates the input data, applies the model's preprocessing and prediction pipeline, and returns the result in JSON format; incorrect input types are rejected with a validation error. In API-connected operation, a web client can send inputs to FastAPI and display the returned prediction, whereas local Streamlit operation can perform prediction without contacting an external API. In this project, the local API and deployed Streamlit prediction were demonstrated separately.
-
-```mermaid
-flowchart TD
-    A[Cleaned electricity CSV] --> B[Streamlit Regression Studio]
-    B --> C[Explore, select features and train]
-    C --> D[Interactive Gradient Boosting model]
-    D --> E[Prediction displayed in the web app]
-    A --> F[Terminal training]
-    F --> G[MLflow experiment records]
-    F --> H[Saved Joblib model]
-    I[API client prediction request] --> J[FastAPI input validation]
-    J -->|Valid inputs| K[Preprocessing and model prediction]
-    H --> K
-    K --> L[JSON prediction response]
-    J -->|Invalid inputs| M[HTTP 422 validation error]
+```bash
+curl -X POST http://localhost:8000/predict/clustering -H "Content-Type: application/json" -d '{"annual_income": 100, "spending_score": 85}'
 ```
 
-## 4. Conclusion
+Answer: `{"cluster":3,"segment":"High income, high spending"}`
 
-The regression-based MLOps workflow was developed using a cleaned dataset of 19,584 observations. Three interactive training runs demonstrated improved performance as the number of trees increased, and Gradient Boosting was selected as the best model. The terminal training saved a model and recorded five candidate runs in MLflow. The FastAPI tests demonstrated both successful prediction and rejection of invalid input. GitHub Actions provided evidence that the automated tests passed and both Docker containers were healthy. The public Streamlit application also produced a residential electricity consumption prediction. The remaining configuration item to verify before submission is the required Python 3.11 runtime on Streamlit Community Cloud; the supplied settings screenshot currently shows Python 3.14.
+## 4. Use your own data
 
-## 5. Submission checklist
+**What the file needs**
+- CSV or `.xlsx`, up to 50 MB, with column names in the first row and one example per row
+- At least 30 rows. For classification, at least 10 rows for each class
+- Regression: a numeric column to predict. Classification: a column with 2 to 20 classes. Clustering: at least 2 numeric columns
 
-| Requirement | Status based on supplied evidence |
-| --- | --- |
-| Step 1: Local application startup | Demonstrated |
-| Step 2: Own dataset, EDA and three training runs | Demonstrated |
-| Step 3: Terminal training, MLflow and saved model | Demonstrated |
-| Step 4: Valid and invalid API requests | Demonstrated |
-| Step 5: Both Docker containers healthy | Demonstrated using GitHub Actions |
-| Step 6: GitHub repository and passing Actions | Demonstrated |
-| Step 7: Public cloud deployment with Home.py and Python 3.11 | App deployed; confirm entry file and correct cloud Python version |
-| Step 8: Public prediction | Demonstrated; repeat after correcting Python version |
-| Required GitHub and public app links | Included above |
-| Required data-flow explanation | Included above |
+**What happens automatically**
+- Missing numbers are filled with the median. Categories are converted to 0/1 columns. Numbers are scaled.
+- Dates, row IDs and text with many different values are ignored. The EDA step tells you which columns and why.
+- Tables above 20,000 rows are sampled, so that training stays fast.
 
-The screenshots are original evidence supplied for the lab. The public links are recorded as provided and have not been independently rechecked in this document. For final submission, export the report to a single PDF named using the StudentID_Lab6 format, as required by the assignment.
+Uploaded data is kept in memory while the page is open and is not saved to disk. Do not upload personal or confidential data to a public app.
+
+**In the web app:** open one of the pages under "Use your own data" and choose **Upload my own file**.
+
+**In the terminal** (also records the runs in MLflow and saves the model for the API):
+
+```bash
+python -m mlops_lab.train_custom regression data/samples/car_fuel_economy.csv --target mpg
+python -m mlops_lab.train_custom classification data/samples/penguins.csv --target species
+python -m mlops_lab.train_custom clustering data/samples/wine.csv
+```
+
+**Serve your own model with the API**
+1. Train in the terminal, or press **Download the trained model** in the app and put the file in `models/`.
+2. Restart the API. With Docker, run `docker compose up --build` again.
+3. Open http://localhost:8000/custom/regression to see the inputs it expects.
+4. Send them to `/predict/custom/regression`. The answer also contains warnings, for example when a value is outside the training range.
+
+Only use `.joblib` files that you trust. Opening one can run code hidden inside it.
+
+## 5. Run with Docker
+
+**Docker** packs an app with everything it needs into an **image**. A running image is a **container**. It behaves the same on every computer.
+
+Start Docker Desktop, then:
+
+```bash
+docker compose up --build
+```
+
+Open http://localhost:8501 (web app) and http://localhost:8000/docs (API). Stop with `Ctrl+C`, then run `docker compose down`.
+
+## 6. Test
+
+```bash
+ruff check .
+pytest
+```
+
+`ruff` checks code style. `pytest` checks training, the API, invalid inputs, messy files and every web page.
+
+## 7. Deploy
+
+### Step A: put the code on GitHub
+
+Create an empty repository on GitHub, then:
+
+```bash
+git init -b main
+git add .
+git commit -m "MLOps lab project"
+git remote add origin https://github.com/YOUR-USERNAME/mlops-lab.git
+git push -u origin main
+```
+
+Open the **Actions** tab to watch the checks. **CI/CD** (continuous integration and delivery) means that every push is tested automatically and the app is then updated.
+
+### Step B: deploy the web app to Streamlit Community Cloud
+
+GitHub Pages cannot run Python, so the app runs on Streamlit's own service.
+
+1. Sign in at https://share.streamlit.io with your GitHub account.
+2. Choose **Create app** and select your repository and the `main` branch.
+3. Set **Main file path** to `Home.py`.
+4. In **Advanced settings**, choose **Python 3.11**.
+5. Choose **Deploy**.
+
+The app works at once with the saved models. Every later push to `main` updates it. Note that Streamlit does not wait for the GitHub Actions checks, so look at them before you push to `main`.
+
+### Step C (optional): deploy the API to Render
+
+1. Sign in at https://render.com and create a **Web Service** from your repository.
+2. Choose **Docker** as the language.
+3. Set the Dockerfile path to `./docker/Dockerfile.api` and the Docker build context to `.`
+4. Set the health check path to `/health` and deploy.
+5. In Streamlit Community Cloud, open the app's **Settings > Secrets** and add your API address:
+
+   ```toml
+   API_URL = "https://YOUR-SERVICE.onrender.com"
+   ```
+
+Free Render services sleep when idle, so the first prediction can take about a minute. The API has no login, so anyone with the address can use it. That is fine for a lab, but not for real data.
+
+Screens on these websites can change. If a name differs, look for the closest match.
+
+## Data sources
+
+- **California Housing:** 1990 US census, from Pace and Barry (1997), *Sparse Spatial Autoregressions*. The copy in `data/` was made from the file in [ageron/handson-ml2](https://github.com/ageron/handson-ml2), with the columns converted to the scikit-learn names. In that file 207 bedroom counts are blank, which gives students a real missing-value problem. The scikit-learn version has no blanks, so results differ slightly.
+- **Breast cancer:** Breast Cancer Wisconsin (Diagnostic), included in scikit-learn. We use 10 of the 30 measurements.
+- **Car fuel economy** (Auto MPG) and **penguins** (Palmer Penguins): copies from [mwaskom/seaborn-data](https://github.com/mwaskom/seaborn-data).
+- **Wine chemistry:** the wine recognition data from scikit-learn, without the class column.
+- **Customers:** synthetic, generated by `mlops_lab/data.py` with a fixed seed.
