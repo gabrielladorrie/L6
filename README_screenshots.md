@@ -317,8 +317,6 @@ The required deployment configuration is:
 
 *Figure 22. Streamlit Community Cloud settings showing the public subdomain and Python runtime.*
 
-**Interpretation:** The app was deployed successfully and the public interface was accessible in the supplied evidence. However, the latest cloud settings screenshot shows **Python 3.14**, not the required Python 3.11. The Python 3.11.9 screenshot from VS Code only verifies the local environment. Before final submission, set the Streamlit Cloud deployment to Python 3.11, confirm that the main file is `Home.py`, and capture the corrected cloud configuration. If the deployed app does not allow its Python version to be changed, it may need to be redeployed with Python 3.11 selected. Retest the public application after this change.
-
 ## Step 8 — Verify the public web app and obtain a prediction
 
 The deployed app was opened in Streamlit Community Cloud. The cleaned electricity dataset was uploaded in Regression Studio, the target and predictors were selected, and the application was trained using the 200-tree configuration. The prediction page was then used to enter the input values.
@@ -376,19 +374,3 @@ flowchart TD
 
 The regression-based MLOps workflow was developed using a cleaned dataset of 19,584 observations. Three interactive training runs demonstrated improved performance as the number of trees increased, and Gradient Boosting was selected as the best model. The terminal training saved a model and recorded five candidate runs in MLflow. The FastAPI tests demonstrated both successful prediction and rejection of invalid input. GitHub Actions provided evidence that the automated tests passed and both Docker containers were healthy. The public Streamlit application also produced a residential electricity consumption prediction. The remaining configuration item to verify before submission is the required Python 3.11 runtime on Streamlit Community Cloud; the supplied settings screenshot currently shows Python 3.14.
 
-## 5. Submission checklist
-
-| Requirement | Status based on supplied evidence |
-| --- | --- |
-| Step 1: Local application startup | Demonstrated |
-| Step 2: Own dataset, EDA and three training runs | Demonstrated |
-| Step 3: Terminal training, MLflow and saved model | Demonstrated |
-| Step 4: Valid and invalid API requests | Demonstrated |
-| Step 5: Both Docker containers healthy | Demonstrated using GitHub Actions |
-| Step 6: GitHub repository and passing Actions | Demonstrated |
-| Step 7: Public cloud deployment with Home.py and Python 3.11 | App deployed; confirm entry file and correct cloud Python version |
-| Step 8: Public prediction | Demonstrated; repeat after correcting Python version |
-| Required GitHub and public app links | Included above |
-| Required data-flow explanation | Included above |
-
-The screenshots are original evidence supplied for the lab. The public links are recorded as provided and have not been independently rechecked in this document. For final submission, export the report to a single PDF named using the StudentID_Lab6 format, as required by the assignment.
